@@ -4,11 +4,10 @@ import {
   useRouter,
   useSegments,
 } from "expo-router";
+import { Audio } from "expo-av";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AuthProvider, useAuth } from "../context/AuthContext";
-import endpoints from "../endpoints/endpoints";
-import { registerForPushNotificationsAsync } from "../utils/notifications";
 
 function StackLayout() {
   const { userSession, isLoading } = useAuth();
@@ -30,47 +29,14 @@ function StackLayout() {
     // ✅ ADD THIS LINE — allow postDetail route
     const inPostDetail = segments[0] === "postDetail";
 
-    if (!userSession && !inAuthGroup) {
+    if (!userSession && !inAuthGroup && !inPostDetail) {
       router.replace("/auth/signup");
     }
     // ✅ Prevent redirect loop when opening post detail
     else if (userSession && inAuthGroup) {
       router.replace("/(tabs)/feed");
     }
-  }, [userSession, segments, isLoading, isMounted, navigationState]);
-
-  // Handle Push Notification Registration
-  useEffect(() => {
-    if (userSession && isMounted) {
-      const handleRegistration = async () => {
-        try {
-          const token = await registerForPushNotificationsAsync();
-          if (token) {
-            const res = await fetch(endpoints.savePushToken, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${userSession.token}`,
-              },
-              body: JSON.stringify({
-                user_uuid: userSession.user_uuid,
-                push_token: token,
-              }),
-            });
-
-            const data = await res.json();
-            if (!data.success) {
-              console.error("Server failed to save push token:", data.message);
-            }
-          }
-        } catch (err) {
-          console.error("Push Registration Error:", err);
-        }
-      };
-
-      handleRegistration();
-    }
-  }, [userSession, isMounted]);
+  }, [userSession, segments, isLoading, isMounted, navigationState, router]);
 
   if (isLoading || !isMounted || !navigationState?.key) {
     return (
@@ -83,7 +49,6 @@ function StackLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="auth" options={{ headerShown: false }} />
 
       <Stack.Screen
         name="profile_other"
@@ -99,6 +64,18 @@ function StackLayout() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    Audio.setAudioModeAsync({
+      allowsRecordingIOS: false,
+      playsInSilentModeIOS: true,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+      staysActiveInBackground: false,
+    }).catch((error) => {
+      console.warn("Audio mode setup failed:", error);
+    });
+  }, []);
+
   return (
     <AuthProvider>
       <StackLayout />

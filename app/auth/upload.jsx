@@ -86,7 +86,10 @@ export default function Upload() {
         Alert.alert("Success", "Post uploaded successfully! <3");
         setDescription("");
         setMedia([]);
-        router.push("/(tabs)/feed");
+        router.replace({
+          pathname: "/(tabs)/feed",
+          params: { refresh: String(Date.now()) },
+        });
       } else {
         Alert.alert("Error", data.message);
       }

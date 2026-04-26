@@ -1,15 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { Platform, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { NotificationsProvider, useNotifications } from "../../context/NotificationsContext";
 
-export default function TabsLayout() {
+function TabsContent() {
+  const insets = useSafeAreaInsets();
+  const { unreadCount } = useNotifications();
+
   return (
     <Tabs
       initialRouteName="feed"
       screenOptions={({ route }) => ({
-        tabBarIcon: ({ color, size, focused }) => {
+        tabBarIcon: ({ color, focused }) => {
           let iconName;
-          const adjustedSize = 26; // Refined icon size
+          const size = 20;
 
           if (route.name === "feed") {
             iconName = focused ? "home" : "home-outline";
@@ -25,36 +31,43 @@ export default function TabsLayout() {
               </View>
             );
           } else if (route.name === "noti") {
-            // Updated these lines for Notification Bell icons
-            iconName = focused ? "notifications" : "notifications-outline";
+            iconName = focused
+              ? "notifications"
+              : "notifications-outline";
           } else if (route.name === "profile") {
             iconName = focused ? "person" : "person-outline";
           }
 
-          return <Ionicons name={iconName} size={adjustedSize} color={color} />;
+          return <Ionicons name={iconName} size={size} color={color} />;
         },
+
         tabBarActiveTintColor: "#FFD84D",
         tabBarInactiveTintColor: "#8e8e93",
         headerShown: false,
+
         tabBarStyle: {
-          height: Platform.OS === "ios" ? 88 : 68,
-          paddingBottom: Platform.OS === "ios" ? 24 : 10,
-          paddingTop: 8,
+          height : 60 + insets.bottom,          // 🔥 dynamic height
+          paddingBottom: 0,        // 🔥 key fix
+          paddingTop: 0,
           backgroundColor: "#fff",
           borderTopWidth: 1,
           borderTopColor: "#e5e5e5",
+          borderBottomWidth: 1,
+          borderBottomColor: "#e5e5e5",
           elevation: 0,
           shadowOpacity: 0,
         },
+
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 10,
           fontWeight: "600",
-          marginTop: 2, // Fine-tuned gap
+          marginTop: 2,
         },
       })}
     >
       <Tabs.Screen name="feed" options={{ title: "Home" }} />
       <Tabs.Screen name="search" options={{ title: "Search" }} />
+
       <Tabs.Screen
         name="create"
         options={{
@@ -62,31 +75,52 @@ export default function TabsLayout() {
           tabBarLabel: () => null,
         }}
       />
-      <Tabs.Screen name="noti" options={{ title: "Noti" }} />
+
+      <Tabs.Screen name="noti" options={{ title: "Noti", tabBarBadge: unreadCount > 0 ? unreadCount.toString() : undefined }} />
       <Tabs.Screen name="profile" options={{ title: "Profile" }} />
     </Tabs>
   );
 }
 
+export default function TabsLayout() {
+  // useEffect(() => {
+  //   if (Platform.OS === "android") {
+  //     NavigationBar.setBackgroundColorAsync("white");
+  //     NavigationBar.setButtonStyleAsync("dark");
+  //   }
+  // }, []);
+
+  return (
+    <NotificationsProvider>
+      <StatusBar style="dark" backgroundColor="white" />
+      <TabsContent />
+    </NotificationsProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   createButtonContainer: {
-    top: -31, // Half of 62, aligning center to top edge
+    position: "absolute",
+    top: -30, // 🔥 adjusted for new height
     justifyContent: "center",
     alignItems: "center",
+    width: 50,
   },
+
   createButton: {
-    width: 62,
-    height: 62,
+    width: 50,
+    height: 50,
     borderRadius: 31,
     backgroundColor: "#FFD84D",
     justifyContent: "center",
     alignItems: "center",
+
     ...Platform.select({
       ios: {
         shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.2,
-        shadowRadius: 4,
+        shadowRadius: 2,
       },
       android: {
         elevation: 4,

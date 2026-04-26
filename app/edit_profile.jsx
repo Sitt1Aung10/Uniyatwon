@@ -32,6 +32,17 @@ const EditProfile = () => {
   const [loading, setLoading] = useState(false);
   const [fetchLoading, setFetchLoading] = useState(true);
 
+  const parseJsonSafe = (text, fallback = null) => {
+    const raw = String(text ?? "").trim();
+    if (!raw) return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (err) {
+      console.log("Edit profile parse error:", err, "Raw text:", raw.slice(0, 800));
+      return fallback;
+    }
+  };
+
   /* ================= FETCH PROFILE ================= */
   const fetchProfile = async () => {
     try {
@@ -39,7 +50,8 @@ const EditProfile = () => {
       const res = await fetch(endpoints.profileMe, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const json = await res.json();
+      const text = await res.text();
+      const json = parseJsonSafe(text, {});
 
       const user =
         json.user ||
@@ -162,7 +174,8 @@ const EditProfile = () => {
         body: formData,
       });
 
-      const json = await res.json();
+      const text = await res.text();
+      const json = parseJsonSafe(text, {});
 
       if (json.success) {
         updateSession({

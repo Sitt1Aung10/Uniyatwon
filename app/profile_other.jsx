@@ -28,6 +28,17 @@ export default function OtherProfile() {
   const [followLoading, setFollowLoading] = useState(false);
   const [followed, setFollowed] = useState(false);
 
+  const parseJsonSafe = (text, fallback = null) => {
+    const raw = String(text ?? "").trim();
+    if (!raw) return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (err) {
+      console.error("Other profile parse error:", err, "Raw text:", raw.slice(0, 800));
+      return fallback;
+    }
+  };
+
   const fetchProfileData = async () => {
     if (!user_uuid) return;
 
@@ -42,7 +53,8 @@ export default function OtherProfile() {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      const data = await res.json();
+      const text = await res.text();
+      const data = parseJsonSafe(text, {});
 
       if (data.posts) {
         const normalized = data.posts.map((p) => ({
@@ -100,7 +112,8 @@ export default function OtherProfile() {
         body: JSON.stringify({ user_uuid: user_uuid }),
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      const data = parseJsonSafe(text, {});
 
       if (data.success) {
         setFollowed(data.action === "followed");

@@ -2,7 +2,7 @@ import { FontAwesome, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video } from "expo-av";
 import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -23,7 +23,7 @@ import Comments from "./comments";
 const { width, height } = Dimensions.get("window");
 const PRIMARY = "#FFD84D";
 
-export default function PostCard({
+function PostCard({
   item,
   currentUsername,
   currentUserUuid,
@@ -42,6 +42,10 @@ export default function PostCard({
   const [likeCount, setLikeCount] = useState(initialLikeCount);
   const [saved, setSaved] = useState(initialIsSaved);
   const [commentVisible, setCommentVisible] = useState(false);
+  const [commentCount, setCommentCount] = useState(
+    item.comment_count ?? (Array.isArray(item.comments) ? item.comments.length : 0),
+  );
+
   const [viewerVisible, setViewerVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -49,6 +53,55 @@ export default function PostCard({
   const [isProcessingLike, setIsProcessingLike] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const MAX_LINES = 3; // Number of lines to show before trimming
+
+  // Add this right below your existing useState declarations
+  useEffect(() => {
+    setLikeCount(parseInt(item.like_count ?? item.Likes ?? 0));
+    setLiked(!!(item.is_liked === true || item.is_liked === 1));
+    setSaved(!!(item.is_saved === true || item.is_saved === 1));
+    setCommentCount(
+      parseInt(item.comment_count ?? (Array.isArray(item.comments) ? item.comments.length : 0)) || 0
+    );
+  }, [item.like_count, item.Likes, item.is_liked, item.is_saved, item.comment_count, item.comments]);
+
+  const [jwt, setJwt] = useState(null);
+
+  useEffect(() => {
+    const loadToken = async () => {
+      const token = await AsyncStorage.getItem("token");
+      setJwt(token);
+    };
+
+    loadToken();
+  }, []);
+
+  const refreshSinglePost = async () => {
+  if (!jwt) return;
+
+  try {
+    const res = await fetch(endpoints.fetchSinglePost, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${jwt}`,
+      },
+      body: JSON.stringify({
+        post_id: item.id,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (data.success && data.post) {
+      setCommentCount(
+        parseInt(data.post.comment_count || 0)
+      );
+    }
+
+  } catch (err) {
+    console.log("Refresh post error:", err);
+  }
+};
 
   // Animated values
   const scaleLike = useRef(new Animated.Value(1)).current;
@@ -68,6 +121,9 @@ export default function PostCard({
   }, []);
 
   const media = Array.isArray(item.media) ? item.media : [];
+  const canEditPost =
+    !!currentUserUuid &&
+    String(item.user_uuid || "").trim() === String(currentUserUuid || "").trim();
 
   // Autoplay Logic
   useEffect(() => {
@@ -77,12 +133,12 @@ export default function PostCard({
         feedVideoRef.current
           .playAsync()
           .then(() => setIsPlaying(true))
-          .catch(() => {});
+          .catch(() => { });
       } else {
         feedVideoRef.current
           .pauseAsync()
           .then(() => setIsPlaying(false))
-          .catch(() => {});
+          .catch(() => { });
       }
     }
   }, [isVisible, media]);
@@ -94,11 +150,11 @@ export default function PostCard({
     if (viewerVisible && firstVideoRef.current) {
       firstVideoRef.current
         .setStatusAsync({ shouldPlay: true, isMuted: modalMuted })
-        .catch(() => {});
+        .catch(() => { });
     } else if (!viewerVisible && firstVideoRef.current) {
       firstVideoRef.current
         .setStatusAsync({ shouldPlay: false })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [viewerVisible, modalMuted]);
 
@@ -147,6 +203,19 @@ export default function PostCard({
     }
   };
 
+  const openPostLikes = () => {
+    const postId = item.id ?? item.post_id;
+    if (!postId) return;
+    router.push({
+      pathname: "/post_likes",
+      params: { post_id: String(postId) },
+    });
+  };
+
+  const openCommentView = () => {
+    setCommentVisible(true);
+  };
+
   return (
     <View style={styles.post}>
       <View style={styles.postInner}>
@@ -185,6 +254,25 @@ export default function PostCard({
               style={{ padding: 5 }}
             >
               <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
+            </TouchableOpacity>
+          )}
+          {canEditPost && (
+            <TouchableOpacity
+              onPress={() =>
+                router.push({
+                  pathname: "/postDetail/editPost",
+                  params: {
+                    post_id: String(item.id ?? item.post_id ?? ""),
+                    post_uuid: String(
+                      (item.post_uuid || item.Post_uuid) ||
+                      (item.id ?? item.post_id ?? ""),
+                    ),
+                  },
+                })
+              }
+              style={{ padding: 5 }}
+            >
+              <Ionicons name="pencil" size={20} color="#000" />
             </TouchableOpacity>
           )}
         </View>
@@ -278,53 +366,88 @@ export default function PostCard({
         {/* ACTIONS */}
         <View style={styles.postActions}>
           <View style={styles.like_comment}>
-            <TouchableOpacity
-              disabled={isProcessingLike}
-              onPress={async () => {
-                setIsProcessingLike(true);
-                const prev = liked;
-                setLiked(!prev);
-                setLikeCount(prev ? likeCount - 1 : likeCount + 1);
-                bounce(scaleLike);
-                const token = await AsyncStorage.getItem("token");
-                fetch(endpoints.likePost, {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                  },
-                  body: JSON.stringify({ post_id: item.id }),
-                })
-                  .then((r) => r.json())
-                  .catch(() => setLiked(prev));
-                setIsProcessingLike(false);
-              }}
-            >
-              <Animated.View
-                style={[
-                  styles.actionRow,
-                  { transform: [{ scale: scaleLike }] },
-                ]}
+            <View style={styles.likeActionGroup}>
+              <TouchableOpacity
+                disabled={isProcessingLike}
+                onPress={async () => {
+                  setIsProcessingLike(true);
+                  const prev = liked;
+                  setLiked(!prev);
+                  setLikeCount(prev ? likeCount - 1 : likeCount + 1);
+                  bounce(scaleLike);
+                  const token = await AsyncStorage.getItem("token");
+                  try {
+                    const res = await fetch(endpoints.likePost, {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                      },
+                      body: JSON.stringify({ post_id: item.id }),
+                    });
+
+                    const data = await res.json();
+
+                    if (!data?.success) {
+                      setLiked(prev);
+                      setLikeCount(prev ? likeCount - 1 : likeCount + 1);
+                    } else if (typeof data.like_count !== "undefined") {
+                      setLikeCount(parseInt(data.like_count) || 0);
+                      setLiked(!!(data.is_liked === true || data.is_liked == 1));
+                    }
+                  } catch (err) {
+                    console.error("Like post error:", err);
+                    setLiked(prev);
+                  } finally {
+                    setIsProcessingLike(false);
+                  }
+                }}
               >
-                <FontAwesome
-                  name={liked ? "heart" : "heart-o"}
-                  size={18}
-                  color={liked ? "#D64545" : "#444"}
-                />
-                <Text
-                  style={[styles.actionText, liked && { color: "#D64545" }]}
+                <Animated.View
+                  style={[
+                    styles.actionRow,
+                    { transform: [{ scale: scaleLike }] },
+                  ]}
                 >
+                  <FontAwesome
+                    name={liked ? "heart" : "heart-o"}
+                    size={18}
+                    color={liked ? "#D64545" : "#444"}
+                  />
+                </Animated.View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={openPostLikes}
+                style={styles.likesTapArea}
+                hitSlop={{ top: 8, bottom: 8, left: 10, right: 16 }}
+              >
+                <Text style={[styles.likesTapText, liked && { color: "#D64545" }]}>
                   {likeCount}
                 </Text>
-              </Animated.View>
-            </TouchableOpacity>
+                <Ionicons
+                  name="chevron-forward"
+                  size={12}
+                  color={liked ? "#D64545" : "#666"}
+                />
+              </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity onPress={() => setCommentVisible(true)}>
-              <View style={styles.actionRow}>
-                <FontAwesome name="comment-o" size={18} />
-                <Text style={styles.actionText}>Comment</Text>
-              </View>
-            </TouchableOpacity>
+            <View style={styles.commentActionGroup}>
+              <TouchableOpacity onPress={openCommentView}>
+                <View style={styles.actionRow}>
+                  <FontAwesome name="comment-o" size={18} color="#444" />
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={openCommentView}
+                style={styles.commentsTapArea}
+                hitSlop={{ top: 8, bottom: 8, left: 10, right: 16 }}
+              >
+                <Text style={styles.commentsTapText}>{commentCount ?? 0}</Text>
+                <Ionicons name="chevron-forward" size={12} color="#666" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {item.user_uuid !== currentUserUuid && (
@@ -352,8 +475,9 @@ export default function PostCard({
             <Comments
               post_id={item.id}
               comments={item.comments || []}
-              commentComplete={onRefresh}
+              commentComplete={refreshSinglePost}
               like_count={likeCount}
+              onCommentsUpdated={(n) => setCommentCount(n)}
               onNavigate={(path, params) => {
                 setCommentVisible(false);
                 setTimeout(() => {
@@ -510,6 +634,36 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   like_comment: { flexDirection: "row", alignItems: "center", gap: 30 },
+  likeActionGroup: { flexDirection: "row", alignItems: "center" },
+  commentActionGroup: { flexDirection: "row", alignItems: "center" },
+  likesTapArea: {
+    marginLeft: 6,
+    minWidth: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#f5f5f5",
+    borderWidth: 1,
+    borderColor: "#ececec",
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  likesTapText: { fontSize: 14, fontWeight: "600", marginRight: 4 },
+  commentsTapArea: {
+    marginLeft: 6,
+    minWidth: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#f5f5f5",
+    borderWidth: 1,
+    borderColor: "#ececec",
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  commentsTapText: { fontSize: 14, fontWeight: "600", marginRight: 4 },
   actionRow: { flexDirection: "row", alignItems: "center" },
   actionText: { marginLeft: 6, fontSize: 14 },
   commentBox: { flex: 1, backgroundColor: "#fff", paddingTop: 50 },
@@ -569,3 +723,27 @@ const viewerStyles = StyleSheet.create({
     backgroundColor: "transparent", // invisible so it doesn't block the video
   },
 });
+
+const areEqual = (prevProps, nextProps) => {
+  const prevItem = prevProps.item || {};
+  const nextItem = nextProps.item || {};
+
+  return (
+    prevItem.id === nextItem.id &&
+    prevItem.Description === nextItem.Description &&
+    prevItem.Profile_photo === nextItem.Profile_photo &&
+    prevItem.Created_at === nextItem.Created_at &&
+    prevItem.like_count === nextItem.like_count &&
+    prevItem.is_liked === nextItem.is_liked &&
+    prevItem.is_saved === nextItem.is_saved &&
+    (prevItem.media?.length || 0) === (nextItem.media?.length || 0) &&
+    (prevItem.comments?.length || 0) === (nextItem.comments?.length || 0) &&
+    prevProps.currentUsername === nextProps.currentUsername &&
+    prevProps.currentUserUuid === nextProps.currentUserUuid &&
+    prevProps.isVisible === nextProps.isVisible &&
+    prevProps.onRefresh === nextProps.onRefresh &&
+    prevProps.onDelete === nextProps.onDelete
+  );
+};
+
+export default memo(PostCard, areEqual);

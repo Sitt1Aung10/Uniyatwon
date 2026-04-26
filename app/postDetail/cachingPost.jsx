@@ -3,13 +3,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import PostCard from "../../components/PostCard";
 import endpoints from "../../endpoints/endpoints";
@@ -26,6 +26,8 @@ export default function PostDetail() {
   const [currentUuid, setCurrentUuid] = useState(null);
 
   const fetchSinglePost = useCallback(async () => {
+    const cacheKey = `seen_post_${post_id}`;
+
     try {
       setLoading(true);
 
@@ -49,44 +51,58 @@ export default function PostDetail() {
       const data = await res.json();
 
       if (!data.success || !data.post) {
-        setPost(null);
-        return;
+        throw new Error("Post fetch failed");
       }
 
       const foundPost = data.post;
 
-      if (foundPost) {
-        const fixed = {
-          id: foundPost.id || foundPost.post_id,
-          user_uuid: foundPost.User_uuid || foundPost.user_uuid,
-          Username: foundPost.Username || foundPost.user_name || "Unknown",
-          Profile_photo:
-            foundPost.Profile_photo || foundPost.profile || "default.png",
-          Description: foundPost.Description || foundPost.description || "",
-          media: Array.isArray(foundPost.media) ? foundPost.media : [],
-          Created_at:
-            foundPost.Created_at || foundPost.created_at || "Just now",
-          like_count: parseInt(foundPost.like_count || 0),
-          is_liked: Number(foundPost.is_liked) === 1,
-          is_saved: Number(foundPost.is_saved) === 1,
-          comments: Array.isArray(foundPost.comments) ? foundPost.comments : [],
-        };
+      const fixed = {
+        id: foundPost.id || foundPost.post_id,
+        user_uuid: foundPost.User_uuid || foundPost.user_uuid,
+        Username: foundPost.Username || foundPost.user_name || "Unknown",
+        Profile_photo:
+          foundPost.Profile_photo || foundPost.profile || "default.png",
+        Description: foundPost.Description || foundPost.description || "",
+        media: Array.isArray(foundPost.media) ? foundPost.media : [],
+        Created_at:
+          foundPost.Created_at || foundPost.created_at || "Just now",
+        like_count: parseInt(foundPost.like_count || 0),
+        comment_count: parseInt(foundPost.comment_count || 0),
+        is_liked: Number(foundPost.is_liked) === 1,
+        is_saved: Number(foundPost.is_saved) === 1,
+        comments: Array.isArray(foundPost.comments) ? foundPost.comments : [],
+      };
 
-        setPost(fixed);
+      setPost(fixed);
+      await AsyncStorage.setItem(cacheKey, JSON.stringify(fixed));
+    } catch (err) {
+      console.error("Fetch single post error:", err);
+      const cached = await AsyncStorage.getItem(`seen_post_${post_id}`);
+      if (cached) {
+        setPost(JSON.parse(cached));
       } else {
         setPost(null);
       }
-    } catch (err) {
-      console.error("Fetch single post error:", err);
     } finally {
       setLoading(false);
     }
   }, [post_id]);
 
-  // ✅ Only depend on post_id
+  // Show cached post immediately if available, then refresh from network
   useEffect(() => {
-    if (post_id) fetchSinglePost();
-  }, [post_id]);
+    if (!post_id) return;
+
+    const initialize = async () => {
+      const cacheKey = `seen_post_${post_id}`;
+      const cached = await AsyncStorage.getItem(cacheKey);
+      if (cached) {
+        setPost(JSON.parse(cached));
+      }
+      await fetchSinglePost();
+    };
+
+    initialize();
+  }, [post_id, fetchSinglePost]);
 
   const handleDeletePost = async (postId) => {
     try {
@@ -128,19 +144,19 @@ export default function PostDetail() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 50 }}>
-        {loading ? (
-          <ActivityIndicator
-            size="large"
-            color={PRIMARY}
-            style={{ marginTop: 50 }}
-          />
-        ) : post ? (
+        {post ? (
           <PostCard
             item={post}
             currentUsername={currentUsername}
             currentUserUuid={currentUuid}
             isVisible={true}
             onRefresh={fetchSinglePost}
+          />
+        ) : loading ? (
+          <ActivityIndicator
+            size="large"
+            color={PRIMARY}
+            style={{ marginTop: 50 }}
           />
         ) : (
           <Text style={styles.errorText}>

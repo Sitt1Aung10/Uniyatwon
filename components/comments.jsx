@@ -17,7 +17,7 @@ import {
 import endpoints from "../endpoints/endpoints";
 import { getTimeAgo } from "../utils/time";
 
-const Comments = ({ post_id, like_count: likeCount = 0, onNavigate }) => {
+const Comments = ({ post_id, like_count: likeCount = 0, onNavigate, onCommentsUpdated, commentComplete }) => {
   const [commentText, setCommentText] = useState("");
   const [jwt, setJwt] = useState(null);
   const [currentUsername, setCurrentUsername] = useState("");
@@ -31,7 +31,7 @@ const Comments = ({ post_id, like_count: likeCount = 0, onNavigate }) => {
   useEffect(() => {
     const loadAuth = async () => {
       const token = await AsyncStorage.getItem("token");
-      const user = await AsyncStorage.getItem("username");
+      const user = await AsyncStorage.getItem("Username");
       setJwt(token);
       setCurrentUsername(user);
     };
@@ -39,27 +39,39 @@ const Comments = ({ post_id, like_count: likeCount = 0, onNavigate }) => {
   }, []);
 
   const fetchComments = async () => {
-    if (!jwt || !post_id) return;
-    try {
-      setLoading(true);
-      const response = await fetch(endpoints.fetchComments, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${jwt}`,
-        },
-        body: JSON.stringify({ post_id: post_id }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        setComments(data.comments || []);
-      }
-    } catch (error) {
-      console.error("Fetch Error:", error);
-    } finally {
-      setLoading(false);
+  if (!post_id) return;
+
+  try {
+    setLoading(true);
+
+    const token = await AsyncStorage.getItem("token");
+
+    const response = await fetch(endpoints.fetchComments, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: token ? `Bearer ${token}` : "",
+      },
+      body: JSON.stringify({ post_id }),
+    });
+
+    const text = await response.text();
+    console.log("COMMENTS RAW:", text); // 🔥 DEBUG
+
+    const data = JSON.parse(text);
+
+    if (data.success) {
+      setComments(data.comments || []);
+    } else {
+      console.log("API ERROR:", data);
     }
-  };
+
+  } catch (error) {
+    console.error("Fetch Error:", error);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const fetchLikesSummary = async () => {
     if (!jwt || !post_id) return;
@@ -85,12 +97,12 @@ const Comments = ({ post_id, like_count: likeCount = 0, onNavigate }) => {
     }
   };
 
-  useEffect(() => {
-    if (jwt) {
-      fetchComments();
-      fetchLikesSummary();
-    }
-  }, [jwt, post_id]);
+useEffect(() => {
+  if (post_id) {
+    fetchComments();
+    fetchLikesSummary();
+  }
+}, [post_id]);
 
   const getAvatar = (path) => {
     if (!path || path === "default.png" || path === "") {
@@ -130,7 +142,11 @@ const Comments = ({ post_id, like_count: likeCount = 0, onNavigate }) => {
       if (data.success) {
         setCommentText("");
         setReplyingTo(null);
-        fetchComments();
+        await fetchComments();
+        try {
+          onCommentsUpdated?.((prev) => prev + 1);
+          commentComplete?.();
+        } catch (e) {}
       }
     } catch (error) {
       Alert.alert("Error", "Check your connection");

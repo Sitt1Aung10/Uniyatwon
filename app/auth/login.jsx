@@ -38,7 +38,6 @@ export default function LoginScreen() {
 
       console.log("Response Status:", res.status);
       const responseText = await res.text();
-      console.log("Raw Response:", responseText);
 
       let data;
       try {
@@ -67,7 +66,14 @@ export default function LoginScreen() {
 
       // Save token to AsyncStorage
       await AsyncStorage.setItem("token", data.token);
-      console.log("TOKEN SAVED:", data.token);
+      console.log("✅ Token saved successfully");
+
+      if (process.env.NODE_ENV === "development") {
+        console.log("Response structure:", {
+          success: data.success,
+          hasNextCursor: !!data.next_cursor,
+        });
+      }
 
       Alert.alert("Success", "Login successful");
     } catch (error) {
@@ -94,10 +100,9 @@ export default function LoginScreen() {
         />
 
         <Text style={styles.label}>Password</Text>
-        <TextInput
+<TextInput
           style={styles.input}
           placeholder="••••••••••"
-          secureTextEntry
           value={password}
           onChangeText={setPassword}
           autoCapitalize="none"

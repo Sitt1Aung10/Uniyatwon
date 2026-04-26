@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+
 import { Dropdown } from "react-native-element-dropdown"; // New Import
 import endpoints from "../../endpoints/endpoints";
 
@@ -229,11 +230,13 @@ export default function SignupScreen() {
         </>
       )}
 
-      <Text style={styles.label}>Phone Number</Text>
+      <Text style={styles.label}>Phone Number *</Text>
+      <Text style={styles.label}>Later Need to change password</Text>
       <TextInput
         placeholder="9823434823"
         style={styles.input}
         value={phone}
+        require
         onChangeText={setPhone}
       />
 

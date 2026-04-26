@@ -3,17 +3,18 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video } from "expo-av";
 import { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 import endpoints from "../../endpoints/endpoints";
@@ -24,7 +25,8 @@ const { width, height } = Dimensions.get("window");
 const POST_TABS = [
   { key: "normal", label: "Posts" },
   { key: "lost_found", label: "Lost & Found" },
-  { key: "announcement", label: "Announcements" },
+  { key: "announcement", label: "AnnounceMents" },
+  { key: "marketplace", label: "MarketPlace" },
 ];
 
 export default function NewFeetScreen() {
@@ -130,7 +132,11 @@ export default function NewFeetScreen() {
       />
 
       {/* ================= POST TYPE TABS ================= */}
-      <View style={styles.tabs}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabs}
+      >
         {POST_TABS.map((tab) => (
           <TouchableOpacity
             key={tab.key}
@@ -140,7 +146,7 @@ export default function NewFeetScreen() {
             <Text style={styles.tabText}>{tab.label}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       {/* ================= FEED ================= */}
       <FlatList

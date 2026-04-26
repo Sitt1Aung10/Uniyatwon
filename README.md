@@ -42,6 +42,54 @@ To learn more about developing your project with Expo, look at the following res
 - [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
 - [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
 
+## Firebase Notification Messages Setup
+
+1. Install Firebase (already added in this project):
+
+   ```bash
+   npm install firebase
+   ```
+
+2. Copy `.env.example` to `.env` and fill in your Firebase project values.
+
+3. Restart Metro so `EXPO_PUBLIC_*` env variables are loaded:
+
+   ```bash
+   npx expo start -c
+   ```
+
+4. Firestore collection used by the app:
+   - `notification_messages`
+
+The app now:
+- writes broadcast messages into Firebase from `app/admin_broadcast.jsx`
+- reads Firebase messages in `app/(tabs)/noti.jsx`
+- merges Firebase + API notifications in one list
+
+## Firebase Cloud Messaging (FCM) Setup
+
+This app now includes an FCM-ready push system:
+- token registration and sync in `services/fcmService.js`
+- push permission + token bundle helpers in `utils/notifications.js`
+- app-level listener hookup in `app/_layout.jsx`
+
+### Native credentials required
+
+For Android FCM device tokens:
+1. Download `google-services.json` from Firebase Console.
+2. Place it in the project root (or configure your preferred path).
+3. Reference it in Expo config (`app.json`) when you are ready to build:
+   - `expo.android.googleServicesFile`
+
+For iOS push notifications:
+1. Configure APNS key/cert in Apple Developer.
+2. Upload credentials via Expo/EAS for your iOS bundle ID.
+
+### Important build note
+
+FCM/APNS device tokens are only available in a development build or production build.
+They are not available in Expo Go.
+
 ## Join the community
 
 Join our community of developers creating universal apps.

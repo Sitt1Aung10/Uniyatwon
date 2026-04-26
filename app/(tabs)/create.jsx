@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   ScrollView,
@@ -178,7 +179,7 @@ export default function Create() {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={() => router.back()} disabled={loading}>
           <Ionicons name="close" size={26} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Create Post</Text>
@@ -189,6 +190,7 @@ export default function Create() {
         style={styles.scrollContent}
         contentContainerStyle={styles.scrollContainer}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!loading}
       >
         {/* User Info */}
         <View style={styles.userRow}>
@@ -215,10 +217,11 @@ export default function Create() {
 
         {/* Input */}
         <TextInput
-          placeholder="What's on your mind...?"
+          placeholder="Let's Share the excitement to Yatwon!"
           multiline
           value={description}
           onChangeText={setDescription}
+          editable={!loading}
           style={styles.input}
           placeholderTextColor="#999"
         />
@@ -229,6 +232,7 @@ export default function Create() {
             horizontal
             style={styles.previewScroll}
             showsHorizontalScrollIndicator={false}
+            scrollEnabled={!loading}
           >
             {media.map((file, index) => (
               <View key={index} style={styles.previewWrapper}>
@@ -236,6 +240,7 @@ export default function Create() {
                 <TouchableOpacity
                   style={styles.removeBtn}
                   onPress={() => removeMedia(index)}
+                  disabled={loading}
                 >
                   <Ionicons name="close" size={16} color="white" />
                 </TouchableOpacity>
@@ -258,6 +263,7 @@ export default function Create() {
               postType === "normal" && styles.chipActive,
             ]}
             onPress={() => setPostType("normal")}
+            disabled={loading}
           >
             <Ionicons
               name="chatbubble-ellipses-outline"
@@ -281,6 +287,7 @@ export default function Create() {
               postType === "lost_found" && styles.chipActive,
             ]}
             onPress={() => setPostType("lost_found")}
+            disabled={loading}
           >
             <Ionicons
               name="search-outline"
@@ -297,6 +304,30 @@ export default function Create() {
             </Text>
           </TouchableOpacity>
 
+          {/* Market Place */}
+          <TouchableOpacity
+            style={[
+              styles.typeChip,
+              postType === "market_place" && styles.chipActive,
+            ]}
+            onPress={() => setPostType("market_place")}
+            disabled={loading}
+          >
+            <Ionicons
+              name="pricetag-outline"
+              size={18}
+              color={postType === "market_place" ? "#000" : "#666"}
+            />
+            <Text
+              style={[
+                styles.chipText,
+                postType === "market_place" && styles.chipTextActive,
+              ]}
+            >
+              Market Place 
+                 </Text>
+          </TouchableOpacity>
+
           {/* Announcement (ADMIN ONLY) */}
           {userSession?.is_admin === 1 && (
             <TouchableOpacity
@@ -305,6 +336,7 @@ export default function Create() {
                 postType === "announcement" && styles.chipActive,
               ]}
               onPress={() => setPostType("announcement")}
+              disabled={loading}
             >
               <Ionicons
                 name="megaphone-outline"
@@ -334,7 +366,11 @@ export default function Create() {
       {/* Bottom Fixed Bar */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomLeft}>
-          <TouchableOpacity onPress={pickMedia} style={styles.iconAction}>
+          <TouchableOpacity
+            onPress={pickMedia}
+            style={styles.iconAction}
+            disabled={loading}
+          >
             <Ionicons name="images" size={24} color="#45BD62" />
             <Text style={styles.iconLabel}>Photo/Video</Text>
           </TouchableOpacity>
@@ -348,6 +384,19 @@ export default function Create() {
           <Text style={styles.postText}>{loading ? "Posting..." : "Post"}</Text>
         </TouchableOpacity>
       </View>
+
+      {loading && (
+        <View style={styles.blockingOverlay} pointerEvents="auto">
+          <View style={styles.noticeCard}>
+            <ActivityIndicator size="large" color="#000" />
+            <Text style={styles.noticeTitle}>Uploading Post</Text>
+            <Text style={styles.noticeText}>
+              Please wait while your post is uploading. You cannot use the UI
+              until it finishes.
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -437,15 +486,16 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "space-around",
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#f0f0f0",
     backgroundColor: "#fff",
+    gap: 10,
   },
   bottomLeft: {
-    flexDirection: "row",
+    flex: 1,
     alignItems: "center",
   },
   iconAction: {
@@ -455,6 +505,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
+    width: '100%',
   },
   iconLabel: {
     marginLeft: 8,
@@ -463,6 +514,7 @@ const styles = StyleSheet.create({
     color: "#444",
   },
   postBtn: {
+    flex: 1,
     backgroundColor: PRIMARY,
     paddingHorizontal: 24,
     paddingVertical: 10,
@@ -471,6 +523,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
+    alignItems: 'center',
     elevation: 3,
   },
   postText: {
@@ -528,5 +581,35 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#C47A00",
     fontWeight: "600",
+  },
+  blockingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0, 0, 0, 0.22)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    zIndex: 100,
+  },
+  noticeCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    alignItems: "center",
+  },
+  noticeTitle: {
+    marginTop: 12,
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#000",
+  },
+  noticeText: {
+    marginTop: 8,
+    fontSize: 14,
+    color: "#444",
+    textAlign: "center",
+    lineHeight: 20,
   },
 });

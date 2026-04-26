@@ -29,6 +29,19 @@ const MyProfile = () => {
   const [refreshKey, setRefreshKey] = useState(Date.now());
   const [activeProfileTab, setActiveProfileTab] = useState("posts");
 
+  const parseJsonSafe = (text, fallback) => {
+    const raw = String(text ?? "").trim();
+    if (!raw) return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (err) {
+      console.error("JSON Parse Error:", err, "Raw Text:", raw.slice(0, 1000));
+      return fallback;
+    }
+  };
+
+  const previewResponse = (text) => String(text ?? "").trim().slice(0, 300);
+
   const fetchProfile = async () => {
     try {
       setLoading(true);
@@ -36,8 +49,13 @@ const MyProfile = () => {
       const uuid = await AsyncStorage.getItem("user_uuid");
       const name = await AsyncStorage.getItem("Username");
       setMyInfo({ uuid, name });
+      console.log("[Profile] Fetch start", {
+        tab: activeProfileTab,
+        hasToken: !!token,
+        userUuid: uuid,
+        username: name,
+      });
 
-      let url = endpoints.profileMe;
       let res;
 
       if (activeProfileTab === "saved") {
@@ -52,36 +70,47 @@ const MyProfile = () => {
         });
 
         const text = await res.text();
-        console.log("Saved Posts Response:", text);
+        console.log("[Profile] Saved response", {
+          endpoint: endpoints.fetchSavedPosts,
+          status: res.status,
+          ok: res.ok,
+          preview: previewResponse(text),
+        });
+        const data = parseJsonSafe(text, []);
+        const savedPosts = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.posts)
+            ? data.posts
+            : [];
+        console.log("[Profile] Saved parsed", {
+          count: savedPosts.length,
+          shape: Array.isArray(data) ? "array" : typeof data,
+        });
 
-        let data;
-        if (!text || text.trim() === "") {
-          data = [];
-        } else {
-          try {
-            data = JSON.parse(text);
-          } catch (e) {
-            console.error("JSON Parse Error:", e, "Raw Text:", text);
-            return;
-          }
-        }
-
-        if (Array.isArray(data)) {
-          const normalized = data.map((p) => ({
+        const normalized = savedPosts.map((p) => ({
             ...p,
             id: p.post_id, // Use post_id as id for PostCard
             user_uuid: p.user_uuid,
-            like_count: parseInt(p.like_count || 0),
+            like_count: parseInt(
+              p.like_count ?? p.Likes ?? p.likes ?? p.Like_count ?? 0,
+            ) || 0,
+            comment_count:
+              (() => {
+                const v =
+                  p.comment_count ?? p.commentCount ?? p.comments_count ??
+                  (Array.isArray(p.comments) ? p.comments.length : undefined) ??
+                  0;
+                return parseInt(v) || 0;
+              })(),
             is_liked: !!(p.is_liked == 1 || p.is_liked === true),
             media: Array.isArray(p.media) ? p.media : [],
           }));
 
           setUserProfile((prev) => ({
-            ...prev,
+            ...(prev || {}),
             posts: normalized, // Update only posts
           }));
           setRefreshKey(Date.now());
-        }
       } else {
         // Fetch user posts (existing logic)
         res = await fetch(endpoints.profileMe, {
@@ -94,41 +123,68 @@ const MyProfile = () => {
         });
 
         const text = await res.text();
-        console.log("Profile Fetch Response:", text);
-
-        let data;
-        try {
-          data = JSON.parse(text);
-        } catch (e) {
-          console.error("JSON Parse Error:", e, "Raw Text:", text);
+        console.log("[Profile] Posts response", {
+          endpoint: endpoints.profileMe,
+          status: res.status,
+          ok: res.ok,
+          preview: previewResponse(text),
+        });
+        const data = parseJsonSafe(text, null);
+        if (!data || typeof data !== "object") {
+          console.log("[Profile] Parsed data is empty or invalid");
+          setUserProfile((prev) =>
+            prev || {
+              isOwnProfile: true,
+              posts: [],
+              userInfo: null,
+            },
+          );
           return;
         }
 
-        if (data && data.posts) {
-          const normalized = data.posts.map((p) => ({
+        const posts = Array.isArray(data.posts) ? data.posts : [];
+        console.log("[Profile] Posts parsed", {
+          count: posts.length,
+          hasUser: !!data.user,
+          keys: Object.keys(data || {}),
+        });
+        const normalized = posts.map((p) => ({
             ...p,
             id: p.id,
             user_uuid:
               p.user_uuid || p.User_uuid || p.author_uuid || data.user?.uuid,
-            like_count: parseInt(p.like_count || 0),
+            like_count: parseInt(
+              p.like_count ?? p.Likes ?? p.likes ?? p.Like_count ?? 0,
+            ) || 0,
+            comment_count:
+              (() => {
+                const v =
+                  p.comment_count ?? p.commentCount ?? p.comments_count ??
+                  (Array.isArray(p.comments) ? p.comments.length : undefined) ??
+                  0;
+                return parseInt(v) || 0;
+              })(),
             is_liked: !!(p.is_liked == 1 || p.is_liked === true),
             media: Array.isArray(p.media) ? p.media : [],
           }));
 
-          setUserProfile({
-            isOwnProfile: !!data.isOwnProfile,
-            posts: normalized,
-            userInfo:
-              data.user || (normalized.length > 0 ? normalized[0] : null),
-          });
-          setRefreshKey(Date.now());
-        }
+        setUserProfile({
+          isOwnProfile: !!data.isOwnProfile,
+          posts: normalized,
+          userInfo:
+            data.user || (normalized.length > 0 ? normalized[0] : null),
+        });
+        setRefreshKey(Date.now());
       }
     } catch (err) {
       console.error("Profile Fetch Error:", err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleEditPost = (post) => {
+    router.push(`/post/${post.id}/edit`);
   };
 
   const handleDeletePost = async (postId) => {
@@ -204,6 +260,7 @@ const MyProfile = () => {
       {/* Profile Info Overlay */}
       <View style={styles.profileInfoContainer}>
         <View style={styles.avatarWrapper}>
+          {/* Profile Photo */}
           <Image
             source={{
               uri: (() => {
@@ -211,7 +268,9 @@ const MyProfile = () => {
                   userProfile?.userInfo?.Profile_photo ||
                   userSession?.Profile_photo ||
                   "default.png";
+
                 if (photo.startsWith("http")) return photo;
+
                 return `${endpoints.baseURL}${photo}`.replace(
                   /([^:]\/)\/+/g,
                   "$1",
@@ -220,10 +279,12 @@ const MyProfile = () => {
             }}
             style={styles.bigAvatar}
           />
-          {/* <Image
-            source={require("../../assets/frame.png")}
-            style={styles.frame}
-          /> */}
+
+          {/* Border Frame Image */}
+          <Image
+            source={require("../../assets/profile_border.png")}
+            style={styles.profileBorder}
+          />
         </View>
 
         <View style={styles.nameSection}>
@@ -241,6 +302,12 @@ const MyProfile = () => {
             onPress={() => router.push("/edit_profile")}
           >
             <Text style={styles.editBtnText}>Edit Profile</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.editBtn}
+            onPress={() => router.push("/change_password")}
+          >
+            <Text style={styles.editBtnText}>Change Password</Text>
           </TouchableOpacity>
           {userSession?.is_admin === 1 && (
             <TouchableOpacity
@@ -330,16 +397,13 @@ const MyProfile = () => {
           refreshing={loading}
           renderItem={({ item }) => {
             const canDelete = activeProfileTab === "posts";
-            console.log("PostCard Render:", {
-              postUserUuid: item.user_uuid,
-              currentUserUuid: myInfo.uuid,
-            });
             return (
               <PostCard
                 item={item}
                 isVisible={true}
                 onRefresh={fetchProfile}
                 onDelete={canDelete ? handleDeletePost : null}
+                onEdit={handleEdit => router.push(`/post/${item.id}/edit`)}
                 currentUserUuid={myInfo.uuid}
                 currentUsername={myInfo.name}
               />
@@ -420,8 +484,8 @@ const styles = StyleSheet.create({
     width: 140,
     height: 140,
     padding: 0,
-    backgroundColor: "#fff",
-    borderRadius: 90,
+    // backgroundColor: "#fff",
+    // borderRadius: 90,
     elevation: 5,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -440,12 +504,19 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   bigAvatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 2,
-    borderColor: "#fff",
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 5,
+    borderColor: "#ffffff",
     position: "absolute",
+  },
+  profileBorder: {
+    width: 170,
+    height: 170,
+    position: "absolute",
+    resizeMode: "contain",
+    zIndex: 10,
   },
   nameSection: {
     alignItems: "center",
@@ -468,10 +539,10 @@ const styles = StyleSheet.create({
     gap: 15,
   },
   editBtn: {
-    paddingHorizontal: 40,
+    paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 25,
-    minWidth: 150,
+    minWidth: 120,
     alignItems: "center",
     backgroundColor: "#f0f0f0",
     borderWidth: 1,
@@ -479,7 +550,7 @@ const styles = StyleSheet.create({
   },
   editBtnText: {
     fontWeight: "700",
-    fontSize: 15,
+    fontSize: 13,
     color: "#000",
   },
   statsContainer: {
